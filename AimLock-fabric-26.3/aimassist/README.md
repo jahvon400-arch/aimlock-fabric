@@ -11,7 +11,16 @@ Hit a player once and your view locks onto that one player.
 - **Strength** is set in Mod Menu (Aim Lock > Configure), from 1% (mild) to 100% (full lock-on, always looking at them).
 - **Flick-Away Release** is also in Mod Menu, from 10 to 120 degrees per tick. Lower means it's easier to break free (default 35).
 - Rebind the toggle key in Options > Controls > Key Binds > Aim Lock. Mouse side buttons work too. If you used an earlier version, your old key (Y) is remembered, so rebind it once there.
-- Settings are saved to `config/aimlock.json` (`strength`, `breakAwayDegrees`, `enabled`, `releaseDistance`).
+- Settings are saved to `config/aimlock.json`.
+
+## Player radar
+- Press **U** to show the radar for a few seconds. Press **U** again to hide it early.
+- The radar is a square in the top-right corner. You are the green dot in the middle, and the top of the square is the way you are facing. Other players are yellow dots, and the nearest one is a bigger red dot. Players beyond the range are pinned to the edge so you still see their direction.
+- A big red arrow around your crosshair points toward the nearest player, with their name and distance.
+- Press **O** to turn the whole radar feature on or off. The same switch is in Mod Menu.
+- In Mod Menu (Aim Lock > Configure, right column): **Show Time** (0 to 60 seconds; 0 means it stays up until you press U again), **Radar Size**, **Range** (16 to 128 blocks) and **Arrow Size**.
+- Both keys can be rebound in Options > Controls > Key Binds > Aim Lock.
+- Settings in `config/aimlock.json`: `radarEnabled`, `radarSeconds`, `radarSize`, `radarRange`, `arrowSize`.
 
 ## Build
 Requires JDK 25.
@@ -26,4 +35,4 @@ If the Gradle wrapper is missing, generate it with `gradle wrapper --gradle-vers
 Versions in `gradle.properties` came from Fabric's docs and release pages. Check them at https://fabricmc.net/develop. In particular `loader_version` and `loom_version`.
 
 ## Heads up
-Aim assist is a cheat on almost every public PvP server and will get you banned. Use it in singleplayer, on your own server, or where the staff have allowed it.
+Aim assist and a player radar are cheats on almost every public PvP server and will get you banned. Use them in singleplayer, on your own server, or where the staff have allowed it.

@@ -32,6 +32,21 @@ public final class AimLockConfig {
     /** The lock is dropped if the target gets farther away than this (blocks). */
     public double releaseDistance = 24.0;
 
+    /** Radar feature on/off (the O key and Mod Menu). */
+    public boolean radarEnabled = true;
+
+    /** How long the radar stays up after pressing U. 0 = until you press U again. */
+    public int radarSeconds = 8;
+
+    /** Radar square size in pixels. */
+    public int radarSize = 110;
+
+    /** How far the radar sees, in blocks. Players beyond it are pinned to the edge. */
+    public int radarRange = 64;
+
+    /** Length of the big red arrow in pixels. */
+    public int arrowSize = 70;
+
     public static AimLockConfig get() {
         return instance;
     }
@@ -49,6 +64,10 @@ public final class AimLockConfig {
         }
         instance.strength = Math.max(1, Math.min(100, instance.strength));
         instance.breakAwayDegrees = Math.max(10, Math.min(120, instance.breakAwayDegrees));
+        instance.radarSeconds = Math.max(0, Math.min(60, instance.radarSeconds));
+        instance.radarSize = Math.max(70, Math.min(200, instance.radarSize));
+        instance.radarRange = Math.max(16, Math.min(128, instance.radarRange));
+        instance.arrowSize = Math.max(30, Math.min(150, instance.arrowSize));
         if (instance.releaseDistance < 4.0) {
             instance.releaseDistance = 4.0;
         }

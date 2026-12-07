@@ -36,7 +36,7 @@ public class AimLockClient implements ClientModInitializer {
     /** After a flick-release, ignore hits for this many ticks so a stray swing can't re-lock you. */
     private static final int RELOCK_COOLDOWN_TICKS = 30;
 
-    private static final KeyMapping.Category CATEGORY =
+    static final KeyMapping.Category CATEGORY =
             KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
 
     private static KeyMapping toggleKey;
@@ -55,6 +55,7 @@ public class AimLockClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         AimLockConfig.load();
+        RadarHud.init();
 
         toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key." + MOD_ID + ".toggle",
