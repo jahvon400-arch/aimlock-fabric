@@ -22,10 +22,12 @@ dependencies {
     implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
 }
 
+def modVersionValue = project.version.toString()
+
 processResources {
-    inputs.property "version", project.version
+    inputs.property "version", modVersionValue
     filesMatching("fabric.mod.json") {
-        expand "version": inputs.properties.version
+        expand "version": modVersionValue
     }
 }
 
