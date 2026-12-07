@@ -56,6 +56,7 @@ public class AimLockClient implements ClientModInitializer {
     public void onInitializeClient() {
         AimLockConfig.load();
         RadarHud.init();
+        AutoWater.init();
 
         toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key." + MOD_ID + ".toggle",

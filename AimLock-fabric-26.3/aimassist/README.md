@@ -22,6 +22,16 @@ Hit a player once and your view locks onto that one player.
 - Both keys can be rebound in Options > Controls > Key Binds > Aim Lock.
 - Settings in `config/aimlock.json`: `radarEnabled`, `radarSeconds`, `radarSize`, `radarRange`, `arrowSize`.
 
+## Auto Water
+- **Stuck in a cobweb:** if you have a water bucket in your hotbar (or off hand), water is placed on top of the web. It flows down and washes the web away. It only fires when a valid spot exists, so it does nothing if there is no room for water.
+- **On fire:** water is placed at your feet.
+- Your view does not visibly move. It aims at the right block for one click and goes straight back.
+- It picks the bucket from your hotbar and puts your selected slot back afterwards. It does not run in the Nether (water evaporates there) or while a menu is open.
+- **Reaction speed** (Mod Menu, right column): from Instant to 1000 ms. The web or fire has to last that long before it reacts. After a placement it waits 1 second before it can act again.
+- Separate switches for **Cobwebs** and **On Fire**, and the **H** key (or the Mod Menu button) turns the whole feature on or off.
+- The water stays where it is placed. Pick it up yourself with the bucket afterwards.
+- Settings in `config/aimlock.json`: `waterEnabled`, `waterWebs`, `waterFire`, `waterDelayTicks`.
+
 ## Build
 Requires JDK 25.
 
@@ -35,4 +45,4 @@ If the Gradle wrapper is missing, generate it with `gradle wrapper --gradle-vers
 Versions in `gradle.properties` came from Fabric's docs and release pages. Check them at https://fabricmc.net/develop. In particular `loader_version` and `loom_version`.
 
 ## Heads up
-Aim assist and a player radar are cheats on almost every public PvP server and will get you banned. Use them in singleplayer, on your own server, or where the staff have allowed it.
+Aim assist, a player radar and automatic water placement are cheats on almost every public PvP server and will get you banned. Use them in singleplayer, on your own server, or where the staff have allowed it.

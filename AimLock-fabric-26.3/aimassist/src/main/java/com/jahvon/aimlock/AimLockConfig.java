@@ -47,6 +47,18 @@ public final class AimLockConfig {
     /** Length of the big red arrow in pixels. */
     public int arrowSize = 70;
 
+    /** Auto Water on/off (the H key and Mod Menu). */
+    public boolean waterEnabled = true;
+
+    /** Put water on cobwebs you are stuck in. */
+    public boolean waterWebs = true;
+
+    /** Put water at your feet when you are on fire. */
+    public boolean waterFire = true;
+
+    /** Reaction time in game ticks (20 ticks = 1 second) before auto water acts. 0 = instant. */
+    public int waterDelayTicks = 4;
+
     public static AimLockConfig get() {
         return instance;
     }
@@ -68,6 +80,7 @@ public final class AimLockConfig {
         instance.radarSize = Math.max(70, Math.min(200, instance.radarSize));
         instance.radarRange = Math.max(16, Math.min(128, instance.radarRange));
         instance.arrowSize = Math.max(30, Math.min(150, instance.arrowSize));
+        instance.waterDelayTicks = Math.max(0, Math.min(20, instance.waterDelayTicks));
         if (instance.releaseDistance < 4.0) {
             instance.releaseDistance = 4.0;
         }
