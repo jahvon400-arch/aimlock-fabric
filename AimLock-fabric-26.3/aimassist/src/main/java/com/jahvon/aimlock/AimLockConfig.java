@@ -59,6 +59,12 @@ public final class AimLockConfig {
     /** Reaction time in game ticks (20 ticks = 1 second) before auto water acts. 0 = instant. */
     public int waterDelayTicks = 4;
 
+    /** How fast the view turns during Auto Water, 10 (slow and smooth) to 100 (instant). */
+    public int waterTurnSpeed = 40;
+
+    /** Pick the water back up with the bucket once the web is gone / the fire is out. */
+    public boolean waterPickup = true;
+
     public static AimLockConfig get() {
         return instance;
     }
@@ -81,6 +87,7 @@ public final class AimLockConfig {
         instance.radarRange = Math.max(16, Math.min(128, instance.radarRange));
         instance.arrowSize = Math.max(30, Math.min(150, instance.arrowSize));
         instance.waterDelayTicks = Math.max(0, Math.min(20, instance.waterDelayTicks));
+        instance.waterTurnSpeed = Math.max(10, Math.min(100, instance.waterTurnSpeed));
         if (instance.releaseDistance < 4.0) {
             instance.releaseDistance = 4.0;
         }

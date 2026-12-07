@@ -29,29 +29,64 @@ import java.util.List;
 /**
  * Auto Water.
  *
- * - If you are stuck in a cobweb and have a water bucket, water is placed on top of the web
- *   (the water then flows down and washes the web away). Only happens when a valid spot exists.
- * - If you are on fire and have a water bucket, water is placed at your feet.
- * - It waits the "reaction time" from Mod Menu before acting (0 = instant), and then waits a
- *   cooldown before it can act again, so it is never faster than you choose.
- * - H (rebindable) turns the feature on or off.
+ * When you are stuck in a cobweb or on fire (and have a water bucket), it runs a short sequence
+ * that you can watch:
  *
- * The water is placed by briefly aiming at the right block face for one click, then putting your
- * view straight back where it was, so your camera does not visibly move.
+ *   1. hold the water bucket
+ *   2. turn smoothly toward the spot (Aim Lock is paused the whole time)
+ *   3. place the water
+ *   4. wait for the web to wash away / the fire to go out
+ *   5. turn to the water and pick it back up
+ *   6. turn back to where you were looking and put your hotbar slot back
+ *
+ * The reaction time (how long the problem has to last before it reacts) and the turn speed are set
+ * in Mod Menu. H (rebindable) turns the feature on or off.
  */
 public final class AutoWater {
     private static final double REACH = 4.5;
-    private static final int COOLDOWN_AFTER_PLACE = 20; // ticks (1 second)
-    private static final int COOLDOWN_AFTER_FAIL = 5;   // ticks
+    private static final int COOLDOWN_AFTER_DONE = 20; // ticks (1 second)
+    private static final int COOLDOWN_AFTER_FAIL = 5;  // ticks
     private static final int INVALID = Integer.MAX_VALUE;
+
+    /** A turn counts as finished when the view is within this many degrees of the target. */
+    private static final double ARRIVE_DEGREES = 2.5;
+    /** Smallest turn per tick, so a turn never drags on forever. */
+    private static final double MIN_TURN_STEP = 2.0;
+    private static final int MAX_TURN_TICKS = 40;
+    private static final int MIN_WAIT_TICKS = 6;
+    private static final int MAX_WAIT_TICKS = 40;
+
+    private enum Phase { IDLE, TURN_TO_PLACE, WAIT_FOR_WATER, TURN_TO_PICKUP, TURN_BACK }
+
+    /** Where to look, and which block the water will end up in if you click there. */
+    private record Plan(Vec3 direction, BlockPos place) {
+    }
 
     private static KeyMapping toggleKey;
 
-    /** How many ticks the problem (web / fire) has been going on. */
+    /** How many ticks the problem (web / fire) has lasted; used for the reaction time. */
     private static int waited = 0;
     private static int cooldown = 0;
 
+    // ---- state of the running sequence ----
+    private static Phase phase = Phase.IDLE;
+    private static int phaseTicks = 0;
+    private static boolean fireMode = false;
+    private static InteractionHand hand = InteractionHand.MAIN_HAND;
+    private static int bucketSlot = -1;
+    private static int previousSlot = -1;
+    private static boolean switchedSlot = false;
+    private static float startYaw = 0f;
+    private static float startPitch = 0f;
+    private static Plan plan = null;
+    private static BlockPos waterCell = null;
+
     private AutoWater() {
+    }
+
+    /** True while Auto Water is steering the camera. Aim Lock stays out of the way. */
+    public static boolean isBusy() {
+        return phase != Phase.IDLE;
     }
 
     public static void init() {
@@ -63,6 +98,8 @@ public final class AutoWater {
 
         ClientTickEvents.END_CLIENT_TICK.register(AutoWater::onTick);
     }
+
+    // ------------------------------------------------------------------ tick
 
     private static void onTick(Minecraft client) {
         AimLockConfig config = AimLockConfig.get();
@@ -83,20 +120,32 @@ public final class AutoWater {
         }
 
         LocalPlayer self = client.player;
-        if (!config.waterEnabled || self == null || client.level == null || client.gameMode == null) {
-            waited = 0;
-            return;
-        }
-        if (client.gui.screen() != null || !self.isAlive() || self.isSpectator()) {
-            waited = 0;
-            return;
-        }
-        // Water evaporates in the Nether, so there is nothing to do there.
-        if (client.level.dimension() == Level.NETHER) {
+        boolean unavailable = !config.waterEnabled
+                || self == null
+                || client.level == null
+                || client.gameMode == null
+                || client.gui.screen() != null
+                || !self.isAlive()
+                || self.isSpectator()
+                || client.level.dimension() == Level.NETHER; // water evaporates there
+        if (unavailable) {
+            if (phase != Phase.IDLE) {
+                abort(self);
+            }
             waited = 0;
             return;
         }
 
+        if (phase == Phase.IDLE) {
+            startIfNeeded(client, self, config);
+        } else {
+            advance(client, self, config);
+        }
+    }
+
+    // ----------------------------------------------------------------- start
+
+    private static void startIfNeeded(Minecraft client, LocalPlayer self, AimLockConfig config) {
         boolean needFire = config.waterFire && self.isOnFire() && !self.isInWater();
         List<BlockPos> webs = config.waterWebs ? findWebCells(client, self) : List.of();
         boolean needWeb = !webs.isEmpty();
@@ -114,45 +163,209 @@ public final class AutoWater {
 
         // Find the water bucket: off hand, then the selected slot, then the rest of the hotbar.
         Inventory inventory = self.getInventory();
-        InteractionHand hand = InteractionHand.MAIN_HAND;
-        int bucketSlot = -1;
+        InteractionHand useHand = InteractionHand.MAIN_HAND;
+        int slot = -1;
         if (self.getOffhandItem().is(Items.WATER_BUCKET)) {
-            hand = InteractionHand.OFF_HAND;
+            useHand = InteractionHand.OFF_HAND;
         } else {
-            bucketSlot = findBucketSlot(inventory);
-            if (bucketSlot < 0) {
+            slot = findBucketSlot(inventory);
+            if (slot < 0) {
                 return; // no water bucket
             }
         }
 
-        // Fire comes first. Otherwise plan for the web.
-        Vec3 direction = findAimDirection(client, self, webs, needFire);
-        if (direction == null) {
+        Plan first = findPlan(client, self, webs, needFire, null);
+        if (first == null) {
             cooldown = COOLDOWN_AFTER_FAIL; // no valid spot right now
             return;
         }
 
-        int previousSlot = inventory.getSelectedSlot();
-        if (hand == InteractionHand.MAIN_HAND && bucketSlot != previousSlot) {
-            inventory.setSelectedSlot(bucketSlot);
+        // Start the sequence: remember where we were looking and what we were holding.
+        fireMode = needFire;
+        hand = useHand;
+        bucketSlot = slot;
+        previousSlot = inventory.getSelectedSlot();
+        switchedSlot = false;
+        if (hand == InteractionHand.MAIN_HAND && slot != previousSlot) {
+            inventory.setSelectedSlot(slot); // now you are visibly holding the bucket
+            switchedSlot = true;
+        }
+        startYaw = self.getYRot();
+        startPitch = self.getXRot();
+        plan = first;
+        waterCell = first.place();
+        phase = Phase.TURN_TO_PLACE;
+        phaseTicks = 0;
+    }
+
+    // --------------------------------------------------------------- advance
+
+    private static void advance(Minecraft client, LocalPlayer self, AimLockConfig config) {
+        phaseTicks++;
+
+        // Keep the bucket in your hand even if you scroll the hotbar during the sequence.
+        if (hand == InteractionHand.MAIN_HAND) {
+            Inventory inventory = self.getInventory();
+            if (inventory.getSelectedSlot() != bucketSlot) {
+                inventory.setSelectedSlot(bucketSlot);
+                switchedSlot = true;
+            }
         }
 
-        float oldYaw = self.getYRot();
-        float oldPitch = self.getXRot();
-        self.setYRot(yawOf(direction));
-        self.setXRot(pitchOf(direction));
+        switch (phase) {
+            case TURN_TO_PLACE -> turnToPlace(client, self, config);
+            case WAIT_FOR_WATER -> waitForWater(client, self, config);
+            case TURN_TO_PICKUP -> turnToPickup(client, self, config);
+            case TURN_BACK -> turnBack(self, config);
+            default -> {
+            }
+        }
+    }
 
-        client.gameMode.useItem(self, hand); // the click that places the water
-
-        self.setYRot(oldYaw);
-        self.setXRot(oldPitch);
-        if (hand == InteractionHand.MAIN_HAND && bucketSlot != previousSlot) {
-            inventory.setSelectedSlot(previousSlot);
+    private static void turnToPlace(Minecraft client, LocalPlayer self, AimLockConfig config) {
+        List<BlockPos> webs = (!fireMode && config.waterWebs) ? findWebCells(client, self) : List.of();
+        boolean stillFire = fireMode && self.isOnFire() && !self.isInWater();
+        boolean stillWeb = !fireMode && !webs.isEmpty();
+        if (!stillFire && !stillWeb) {
+            beginTurnBack(); // the problem went away on its own
+            return;
         }
 
-        cooldown = COOLDOWN_AFTER_PLACE;
+        // Re-plan every tick (you may be moving). The current direction wins ties, so it stays steady.
+        Plan better = findPlan(client, self, webs, fireMode, plan.direction());
+        if (better == null) {
+            beginTurnBack();
+            return;
+        }
+        plan = better;
+        waterCell = better.place();
+
+        boolean arrived = turnToward(self, yawOf(plan.direction()), pitchOf(plan.direction()), config.waterTurnSpeed);
+        if (arrived || phaseTicks > MAX_TURN_TICKS) {
+            if (!self.getItemInHand(hand).is(Items.WATER_BUCKET)) {
+                abort(self);
+                return;
+            }
+            self.setYRot(yawOf(plan.direction()));
+            self.setXRot(pitchOf(plan.direction()));
+            client.gameMode.useItem(self, hand); // pour the water
+            phase = Phase.WAIT_FOR_WATER;
+            phaseTicks = 0;
+        }
+    }
+
+    private static void waitForWater(Minecraft client, LocalPlayer self, AimLockConfig config) {
+        boolean cleared = fireMode ? !self.isOnFire() : findWebCells(client, self).isEmpty();
+        if ((cleared && phaseTicks >= MIN_WAIT_TICKS) || phaseTicks >= MAX_WAIT_TICKS) {
+            // Only pick up if we have an empty bucket (in creative the bucket stays full) and the
+            // water source we placed is still there.
+            if (config.waterPickup
+                    && self.getItemInHand(hand).is(Items.BUCKET)
+                    && client.level.getFluidState(waterCell).isSource()
+                    && findPickupDirection(client, self, waterCell) != null) {
+                phase = Phase.TURN_TO_PICKUP;
+                phaseTicks = 0;
+                return;
+            }
+            beginTurnBack();
+        }
+    }
+
+    private static void turnToPickup(Minecraft client, LocalPlayer self, AimLockConfig config) {
+        if (!client.level.getFluidState(waterCell).isSource()) {
+            beginTurnBack(); // the water is already gone
+            return;
+        }
+        Vec3 direction = findPickupDirection(client, self, waterCell);
+        if (direction == null) {
+            beginTurnBack();
+            return;
+        }
+
+        boolean arrived = turnToward(self, yawOf(direction), pitchOf(direction), config.waterTurnSpeed);
+        if (arrived || phaseTicks > MAX_TURN_TICKS) {
+            if (self.getItemInHand(hand).is(Items.BUCKET)) {
+                self.setYRot(yawOf(direction));
+                self.setXRot(pitchOf(direction));
+                client.gameMode.useItem(self, hand); // scoop the water back up
+            }
+            beginTurnBack();
+        }
+    }
+
+    private static void beginTurnBack() {
+        phase = Phase.TURN_BACK;
+        phaseTicks = 0;
+    }
+
+    private static void turnBack(LocalPlayer self, AimLockConfig config) {
+        boolean arrived = turnToward(self, startYaw, startPitch, config.waterTurnSpeed);
+        if (arrived || phaseTicks > MAX_TURN_TICKS) {
+            self.setYRot(startYaw);
+            self.setXRot(startPitch);
+            finish(self);
+        }
+    }
+
+    private static void finish(LocalPlayer self) {
+        restoreSlot(self);
+        phase = Phase.IDLE;
+        phaseTicks = 0;
+        cooldown = COOLDOWN_AFTER_DONE;
         waited = 0;
     }
+
+    /** Stop right now (menu opened, died, feature turned off...) and give the hotbar back. */
+    private static void abort(LocalPlayer self) {
+        restoreSlot(self);
+        phase = Phase.IDLE;
+        phaseTicks = 0;
+        cooldown = COOLDOWN_AFTER_FAIL;
+        waited = 0;
+    }
+
+    private static void restoreSlot(LocalPlayer self) {
+        if (self != null && switchedSlot && previousSlot >= 0) {
+            self.getInventory().setSelectedSlot(previousSlot);
+        }
+        switchedSlot = false;
+    }
+
+    // --------------------------------------------------------------- turning
+
+    /**
+     * Turns the view part of the way toward the target (fast at first, slowing down as it gets close),
+     * so it looks like a real head turn. Returns true once the view is close enough.
+     * A turn speed of 100 means "instant".
+     */
+    private static boolean turnToward(LocalPlayer self, float targetYaw, float targetPitch, int speedPercent) {
+        float yawError = Mth.wrapDegrees(targetYaw - self.getYRot());
+        float pitchError = targetPitch - self.getXRot();
+        double error = Math.hypot(yawError, pitchError);
+        if (error <= ARRIVE_DEGREES) {
+            return true;
+        }
+
+        double factor = Mth.clamp(speedPercent, 1, 100) / 100.0;
+        double step = Math.min(Math.max(error * factor, MIN_TURN_STEP), error);
+        double scale = step / error;
+
+        self.setYRot((float) (self.getYRot() + yawError * scale));
+        self.setXRot(Mth.clamp((float) (self.getXRot() + pitchError * scale), -90.0f, 90.0f));
+
+        return (error - step) <= ARRIVE_DEGREES;
+    }
+
+    private static float yawOf(Vec3 direction) {
+        return (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0f;
+    }
+
+    private static float pitchOf(Vec3 direction) {
+        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        return (float) -(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI));
+    }
+
+    // -------------------------------------------------------------- searching
 
     private static int findBucketSlot(Inventory inventory) {
         int selected = inventory.getSelectedSlot();
@@ -193,11 +406,17 @@ public final class AutoWater {
 
     /**
      * Tries many view directions, asks the game where a click along each one would put the water,
-     * and returns the direction whose water spot is best. Returns null if no spot is valid.
+     * and returns the best one. The preferred direction (if any) is tried first and wins ties.
+     * Returns null if no spot is valid.
      */
-    private static Vec3 findAimDirection(Minecraft client, LocalPlayer self, List<BlockPos> webs, boolean fire) {
+    private static Plan findPlan(Minecraft client, LocalPlayer self, List<BlockPos> webs,
+                                 boolean fire, Vec3 preferred) {
         Vec3 eye = self.getEyePosition();
         List<Vec3> directions = new ArrayList<>();
+
+        if (preferred != null) {
+            directions.add(preferred);
+        }
 
         // Straight down and straight up.
         directions.add(new Vec3(0, -1, 0));
@@ -218,6 +437,7 @@ public final class AutoWater {
 
         // Aim at the middle of every face of the solid blocks right around you.
         BlockPos feet = self.blockPosition();
+        int[][] faces = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
         for (int dx = -1; dx <= 1; dx++) {
             for (int dy = -1; dy <= 2; dy++) {
                 for (int dz = -1; dz <= 1; dz++) {
@@ -226,7 +446,6 @@ public final class AutoWater {
                         continue;
                     }
                     Vec3 center = Vec3.atCenterOf(cell);
-                    int[][] faces = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
                     for (int[] face : faces) {
                         Vec3 target = center.add(face[0] * 0.5, face[1] * 0.5, face[2] * 0.5);
                         Vec3 toward = target.subtract(eye);
@@ -238,7 +457,8 @@ public final class AutoWater {
             }
         }
 
-        Vec3 best = null;
+        Vec3 bestDirection = null;
+        BlockPos bestPlace = null;
         int bestScore = INVALID;
         for (Vec3 direction : directions) {
             Vec3 end = eye.add(direction.scale(REACH));
@@ -254,12 +474,13 @@ public final class AutoWater {
             }
             BlockPos place = hit.getBlockPos().relative(hit.getDirection());
             int score = scorePlacement(client, self, place, webs, fire);
-            if (score < bestScore) {
+            if (score < bestScore) { // strict: earlier directions win ties
                 bestScore = score;
-                best = direction;
+                bestDirection = direction;
+                bestPlace = place;
             }
         }
-        return best;
+        return bestDirection == null ? null : new Plan(bestDirection, bestPlace);
     }
 
     /** Lower is better. INVALID means water should not go there. */
@@ -281,6 +502,10 @@ public final class AutoWater {
             if (place.equals(feet.above())) {
                 return 1; // water in your head space, flows down onto you
             }
+            return INVALID;
+        }
+
+        if (webs.isEmpty()) {
             return INVALID;
         }
 
@@ -309,12 +534,32 @@ public final class AutoWater {
         return INVALID;
     }
 
-    private static float yawOf(Vec3 direction) {
-        return (float) (Mth.atan2(direction.z, direction.x) * (180.0 / Math.PI)) - 90.0f;
-    }
+    /**
+     * Where to look to scoop the water source in the given cell back up with an empty bucket.
+     * Returns null if no click from here would hit it.
+     */
+    private static Vec3 findPickupDirection(Minecraft client, LocalPlayer self, BlockPos cell) {
+        Vec3 eye = self.getEyePosition();
+        List<Vec3> directions = new ArrayList<>();
+        directions.add(new Vec3(0, -1, 0)); // the natural "look down" case
+        double[] heights = {0.5, 0.75, 0.25};
+        for (double height : heights) {
+            Vec3 target = new Vec3(cell.getX() + 0.5, cell.getY() + height, cell.getZ() + 0.5);
+            Vec3 toward = target.subtract(eye);
+            if (toward.lengthSqr() > 1.0E-4) {
+                directions.add(toward.normalize());
+            }
+        }
 
-    private static float pitchOf(Vec3 direction) {
-        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
-        return (float) -(Mth.atan2(direction.y, horizontal) * (180.0 / Math.PI));
+        for (Vec3 direction : directions) {
+            Vec3 end = eye.add(direction.scale(REACH));
+            // Same kind of ray an empty bucket uses: it only "sees" water sources.
+            BlockHitResult hit = client.level.clip(
+                    new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, self));
+            if (hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(cell)) {
+                return direction;
+            }
+        }
+        return null;
     }
 }

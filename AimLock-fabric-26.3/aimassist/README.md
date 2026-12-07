@@ -23,14 +23,21 @@ Hit a player once and your view locks onto that one player.
 - Settings in `config/aimlock.json`: `radarEnabled`, `radarSeconds`, `radarSize`, `radarRange`, `arrowSize`.
 
 ## Auto Water
-- **Stuck in a cobweb:** if you have a water bucket in your hotbar (or off hand), water is placed on top of the web. It flows down and washes the web away. It only fires when a valid spot exists, so it does nothing if there is no room for water.
-- **On fire:** water is placed at your feet.
-- Your view does not visibly move. It aims at the right block for one click and goes straight back.
-- It picks the bucket from your hotbar and puts your selected slot back afterwards. It does not run in the Nether (water evaporates there) or while a menu is open.
-- **Reaction speed** (Mod Menu, right column): from Instant to 1000 ms. The web or fire has to last that long before it reacts. After a placement it waits 1 second before it can act again.
-- Separate switches for **Cobwebs** and **On Fire**, and the **H** key (or the Mod Menu button) turns the whole feature on or off.
-- The water stays where it is placed. Pick it up yourself with the bucket afterwards.
-- Settings in `config/aimlock.json`: `waterEnabled`, `waterWebs`, `waterFire`, `waterDelayTicks`.
+When you are stuck in a cobweb or on fire and have a water bucket, it runs a short sequence you can watch:
+
+1. Holds the water bucket (hotbar or off hand).
+2. Turns your view smoothly toward the spot. **Aim Lock is paused** for the whole sequence.
+3. Places the water: on top of the web, or at your feet when you are on fire. It only acts when a valid spot exists.
+4. Waits for the web to wash away or the fire to go out.
+5. Turns to the water and picks it back up with the bucket.
+6. Turns back to where you were looking, puts your hotbar slot back, and Aim Lock takes over again.
+
+- **Reaction** (Mod Menu, right column): from Instant to 1000 ms. The web or fire has to last that long before it reacts. After a sequence it waits 1 second before it can run again.
+- **Turn Speed**: 10% (slow and smooth) to Instant. The turn eases out as it gets close to the target.
+- **Pick Up** turns the water pick-up (step 5) on or off.
+- Separate switches for **Cobwebs** and **On Fire**. The **H** key (or the Mod Menu button) turns the whole feature on or off.
+- It does not run in the Nether (water evaporates there) or while a menu is open. If you die or open a menu mid-sequence it stops and gives your hotbar back.
+- Settings in `config/aimlock.json`: `waterEnabled`, `waterWebs`, `waterFire`, `waterDelayTicks`, `waterTurnSpeed`, `waterPickup`.
 
 ## Build
 Requires JDK 25.

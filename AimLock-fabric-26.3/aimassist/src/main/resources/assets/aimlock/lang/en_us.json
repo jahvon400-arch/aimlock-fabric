@@ -34,6 +34,9 @@
   "screen.aimlock.water_fire_on": "On Fire: ON",
   "screen.aimlock.water_fire_off": "On Fire: OFF",
   "screen.aimlock.water_delay": "Reaction: %s",
+  "screen.aimlock.water_turn": "Turn Speed: %s",
+  "screen.aimlock.water_pickup_on": "Pick Up: ON",
+  "screen.aimlock.water_pickup_off": "Pick Up: OFF",
   "screen.aimlock.hint": "Keys: V aim lock, U show radar, O radar on/off, H auto water on/off.",
   "screen.aimlock.hint2": "Change keys in Options > Controls > Key Binds. Flick the mouse to drop the aim lock."
 }

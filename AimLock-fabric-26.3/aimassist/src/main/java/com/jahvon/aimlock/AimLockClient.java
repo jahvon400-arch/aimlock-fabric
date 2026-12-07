@@ -132,6 +132,12 @@ public class AimLockClient implements ClientModInitializer {
             return;
         }
 
+        // Auto Water is steering the view right now (placing or picking up water): don't fight it.
+        if (AutoWater.isBusy()) {
+            haveBaseline = false; // its turning must not count as a flick; re-measure afterwards
+            return;
+        }
+
         // Flick-away: how far did the player turn the view since we last steered it?
         if (haveBaseline) {
             float yawMoved = Mth.wrapDegrees(self.getYRot() - lastYaw);

@@ -28,7 +28,7 @@ public class AimLockConfigScreen extends Screen {
     }
 
     private int top() {
-        return this.height / 6;
+        return this.height / 8;
     }
 
     private int rowY(int row) {
@@ -113,8 +113,19 @@ public class AimLockConfigScreen extends Screen {
                 value -> value == 0 ? "Instant" : (value * 50) + "ms",
                 value -> AimLockConfig.get().waterDelayTicks = value));
 
+        // How fast the view turns while it pours / picks up: 100 = instant, low = slow and smooth.
+        this.addRenderableWidget(new IntSlider(x, rowY(4), COLUMN_WIDTH, 20,
+                10, 100, config.waterTurnSpeed,
+                "screen.aimlock.water_turn",
+                value -> value >= 100 ? "Instant" : value + "%",
+                value -> AimLockConfig.get().waterTurnSpeed = value));
+
+        addToggle(x, rowY(5), "screen.aimlock.water_pickup_on", "screen.aimlock.water_pickup_off",
+                () -> AimLockConfig.get().waterPickup,
+                () -> AimLockConfig.get().waterPickup = !AimLockConfig.get().waterPickup);
+
         this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
-                .bounds(this.width / 2 - 100, rowY(5) + 8, 200, 20).build());
+                .bounds(this.width / 2 - 100, rowY(6) + 2, 200, 20).build());
     }
 
     /** A button that flips a setting and shows "on" or "off" text. */
@@ -141,7 +152,7 @@ public class AimLockConfigScreen extends Screen {
         centered(graphics, Component.translatable("screen.aimlock.col_water").getString(),
                 columnX(2) + COLUMN_WIDTH / 2, top() - 4, 0xFF55AAFF);
 
-        int hintY = rowY(5) + 36;
+        int hintY = rowY(6) + 30;
         centered(graphics, Component.translatable("screen.aimlock.hint").getString(),
                 this.width / 2, hintY, 0xFFAAAAAA);
         centered(graphics, Component.translatable("screen.aimlock.hint2").getString(),
