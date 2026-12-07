@@ -1,0 +1,11 @@
+{
+  "key.category.aimlock.main": "Aim Lock",
+  "key.aimlock.toggle": "Toggle Aim Lock",
+  "message.aimlock.enabled": "Aim Lock: ON",
+  "message.aimlock.disabled": "Aim Lock: OFF (lock reset)",
+  "screen.aimlock.title": "Aim Lock Settings",
+  "screen.aimlock.strength": "Aim Assist Strength: %s",
+  "screen.aimlock.enabled_on": "Aim Lock: ON",
+  "screen.aimlock.enabled_off": "Aim Lock: OFF",
+  "screen.aimlock.hint": "Press Y in-game to toggle. Toggling also resets the lock."
+}
