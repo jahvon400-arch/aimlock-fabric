@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "aimlock",
+  "version": "${version}",
+  "name": "Aim Lock",
+  "description": "Client-side aim assist. Hit a player once and your view locks onto that one player. Toggle with Y, adjust strength in Mod Menu.",
+  "authors": ["Jahvon Burton"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.jahvon.aimlock.AimLockClient"],
+    "modmenu": ["com.jahvon.aimlock.ModMenuIntegration"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
+  }
+}
