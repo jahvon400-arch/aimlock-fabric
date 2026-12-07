@@ -46,7 +46,7 @@ public class AimLockClient implements ClientModInitializer {
 
         toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key." + MOD_ID + ".toggle",
-                InputConstants.Type.KEYSYM,
+                InputConstants.Type.KEYBOARD,
                 InputConstants.KEY_Y,
                 CATEGORY));
 
@@ -76,11 +76,10 @@ public class AimLockClient implements ClientModInitializer {
             lockedTarget = null; // toggling always resets the lock
             AimLockConfig.save();
             if (client.player != null) {
-                client.player.displayClientMessage(
+                client.player.sendSystemMessage(
                         Component.translatable(config.enabled
                                 ? "message.aimlock.enabled"
-                                : "message.aimlock.disabled"),
-                        true);
+                                : "message.aimlock.disabled"));
             }
         }
 
@@ -106,7 +105,7 @@ public class AimLockClient implements ClientModInitializer {
         }
 
         // Don't steer while a menu, chat, or inventory is open, or if we are dead.
-        if (client.screen != null || !self.isAlive() || self.isSpectator()) {
+        if (client.gui.screen() != null || !self.isAlive() || self.isSpectator()) {
             return;
         }
 

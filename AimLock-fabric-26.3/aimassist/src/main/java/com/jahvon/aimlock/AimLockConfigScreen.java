@@ -1,8 +1,8 @@
 package com.jahvon.aimlock;
 
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -16,14 +16,14 @@ public class AimLockConfigScreen extends Screen {
         this.parent = parent;
     }
 
+    private int top() {
+        return this.height / 4;
+    }
+
     @Override
     protected void init() {
         int centerX = this.width / 2;
-        int top = this.height / 4;
-
-        StringWidget heading = new StringWidget(centerX - 100, top - 20, 200, 12, this.title, this.font);
-        heading.alignCenter();
-        this.addRenderableWidget(heading);
+        int top = top();
 
         this.addRenderableWidget(new StrengthSlider(centerX - 100, top + 10, 200, 20));
 
@@ -33,13 +33,25 @@ public class AimLockConfigScreen extends Screen {
             button.setMessage(enabledLabel());
         }).bounds(centerX - 100, top + 36, 200, 20).build());
 
-        StringWidget hint = new StringWidget(centerX - 150, top + 64, 300, 12,
-                Component.translatable("screen.aimlock.hint"), this.font);
-        hint.alignCenter();
-        this.addRenderableWidget(hint);
-
         this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
                 .bounds(centerX - 100, top + 96, 200, 20).build());
+    }
+
+    /** There is no label widget, so the heading and hint are drawn by hand. */
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+
+        int centerX = this.width / 2;
+        int top = top();
+
+        String heading = this.title.getString();
+        graphics.text(this.font, heading,
+                centerX - this.font.width(heading) / 2, top - 16, 0xFFFFFFFF, true);
+
+        String hint = Component.translatable("screen.aimlock.hint").getString();
+        graphics.text(this.font, hint,
+                centerX - this.font.width(hint) / 2, top + 66, 0xFFAAAAAA, true);
     }
 
     private static Component enabledLabel() {
@@ -52,7 +64,7 @@ public class AimLockConfigScreen extends Screen {
     public void onClose() {
         AimLockConfig.save();
         if (this.minecraft != null) {
-            this.minecraft.setScreen(this.parent);
+            this.minecraft.gui.setScreen(this.parent);
         }
     }
 
