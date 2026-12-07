@@ -17,11 +17,17 @@ public final class AimLockConfig {
 
     private static AimLockConfig instance = new AimLockConfig();
 
-    /** Master switch, flipped by the Y key. */
+    /** Master switch, flipped by the toggle key. */
     public boolean enabled = true;
 
     /** 1 (very mild) to 100 (full lock-on). */
     public int strength = 50;
+
+    /**
+     * Flick-away release. If you turn your view by at least this many degrees
+     * in a single tick, the lock is dropped. Lower = easier to break free.
+     */
+    public int breakAwayDegrees = 35;
 
     /** The lock is dropped if the target gets farther away than this (blocks). */
     public double releaseDistance = 24.0;
@@ -42,6 +48,7 @@ public final class AimLockConfig {
             }
         }
         instance.strength = Math.max(1, Math.min(100, instance.strength));
+        instance.breakAwayDegrees = Math.max(10, Math.min(120, instance.breakAwayDegrees));
         if (instance.releaseDistance < 4.0) {
             instance.releaseDistance = 4.0;
         }

@@ -3,13 +3,15 @@
 Hit a player once and your view locks onto that one player.
 
 ## How it works
-- **Y** toggles the mod on and off. Toggling also clears the current lock.
+- The toggle key (default **V**) turns the mod on and off. Toggling also clears the current lock.
 - With the mod on, the **first player you hit** becomes your target.
 - Your view is pulled toward that player every tick. Hitting anyone else does not change the target.
-- The lock clears on its own if the target dies, leaves, or gets farther than the release distance (default 24 blocks). Your next hit locks a new target.
+- **Flick away to break free:** turn your mouse sharply away from the target and the lock is released, so you can retreat and heal. Hits are ignored for about 1.5 seconds afterward so a stray swing can't re-lock you. Your next hit after that locks on again.
+- The lock also clears on its own if the target dies, leaves, or gets farther than the release distance (default 24 blocks).
 - **Strength** is set in Mod Menu (Aim Lock > Configure), from 1% (mild) to 100% (full lock-on, always looking at them).
-- You can rebind Y in Options > Controls > Key Binds > Aim Lock.
-- Settings are saved to `config/aimlock.json` (`strength`, `enabled`, `releaseDistance`).
+- **Flick-Away Release** is also in Mod Menu, from 10 to 120 degrees per tick. Lower means it's easier to break free (default 35).
+- Rebind the toggle key in Options > Controls > Key Binds > Aim Lock. Mouse side buttons work too. If you used an earlier version, your old key (Y) is remembered, so rebind it once there.
+- Settings are saved to `config/aimlock.json` (`strength`, `breakAwayDegrees`, `enabled`, `releaseDistance`).
 
 ## Build
 Requires JDK 25.

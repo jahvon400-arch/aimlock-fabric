@@ -22,15 +22,19 @@ import java.util.UUID;
 /**
  * Aim Lock (client only).
  *
- * - Press Y to turn the mod on or off. Turning it off also clears the current lock.
+ * - The toggle key (default V, rebindable in Controls) turns the mod on or off and clears the lock.
  * - While on, the first player you hit becomes the locked target.
  * - Your view is then pulled toward that one player, by the amount set in Mod Menu.
  * - Hitting anyone else while locked does nothing: only one target at a time.
- * - The lock clears by itself if the target dies, leaves, or gets too far away.
+ * - Flick your mouse sharply away and the lock is released, so you can retreat and heal.
+ * - The lock also clears if the target dies, leaves, or gets too far away.
  */
 public class AimLockClient implements ClientModInitializer {
     public static final String MOD_ID = "aimlock";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    /** After a flick-release, ignore hits for this many ticks so a stray swing can't re-lock you. */
+    private static final int RELOCK_COOLDOWN_TICKS = 30;
 
     private static final KeyMapping.Category CATEGORY =
             KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
@@ -40,6 +44,14 @@ public class AimLockClient implements ClientModInitializer {
     /** UUID of the locked player, or null when nothing is locked. */
     private static UUID lockedTarget = null;
 
+    /** Where our own steering left the view last tick; used to measure how far YOU moved it. */
+    private static float lastYaw;
+    private static float lastPitch;
+    private static boolean haveBaseline = false;
+
+    /** Game time before which new hits will not lock on. */
+    private static long ignoreHitsUntil = 0L;
+
     @Override
     public void onInitializeClient() {
         AimLockConfig.load();
@@ -47,7 +59,7 @@ public class AimLockClient implements ClientModInitializer {
         toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key." + MOD_ID + ".toggle",
                 InputConstants.Type.KEYBOARD,
-                InputConstants.KEY_Y,
+                InputConstants.KEY_V,
                 CATEGORY));
 
         // Lock on the first player we hit.
@@ -58,10 +70,12 @@ public class AimLockClient implements ClientModInitializer {
             AimLockConfig config = AimLockConfig.get();
             if (config.enabled
                     && lockedTarget == null
+                    && level.getGameTime() >= ignoreHitsUntil
                     && entity instanceof Player victim
                     && victim != player
                     && !victim.isSpectator()) {
                 lockedTarget = victim.getUUID();
+                haveBaseline = false;
             }
             return InteractionResult.PASS; // never cancel the attack itself
         });
@@ -69,11 +83,17 @@ public class AimLockClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(AimLockClient::onTick);
     }
 
+    private static void releaseLock() {
+        lockedTarget = null;
+        haveBaseline = false;
+    }
+
     private static void onTick(Minecraft client) {
         while (toggleKey.consumeClick()) {
             AimLockConfig config = AimLockConfig.get();
             config.enabled = !config.enabled;
-            lockedTarget = null; // toggling always resets the lock
+            releaseLock(); // toggling always resets the lock
+            ignoreHitsUntil = 0L;
             AimLockConfig.save();
             if (client.player != null) {
                 client.player.sendSystemMessage(
@@ -85,7 +105,7 @@ public class AimLockClient implements ClientModInitializer {
 
         LocalPlayer self = client.player;
         if (self == null || client.level == null) {
-            lockedTarget = null;
+            releaseLock();
             return;
         }
 
@@ -100,16 +120,34 @@ public class AimLockClient implements ClientModInitializer {
                 || !target.isAlive()
                 || target.isSpectator()
                 || self.distanceTo(target) > config.releaseDistance) {
-            lockedTarget = null;
+            releaseLock();
             return;
         }
 
         // Don't steer while a menu, chat, or inventory is open, or if we are dead.
         if (client.gui.screen() != null || !self.isAlive() || self.isSpectator()) {
+            haveBaseline = false; // re-measure from scratch once control comes back
             return;
         }
 
+        // Flick-away: how far did the player turn the view since we last steered it?
+        if (haveBaseline) {
+            float yawMoved = Mth.wrapDegrees(self.getYRot() - lastYaw);
+            float pitchMoved = self.getXRot() - lastPitch;
+            double moved = Math.hypot(yawMoved, pitchMoved);
+            if (moved >= config.breakAwayDegrees) {
+                releaseLock();
+                ignoreHitsUntil = client.level.getGameTime() + RELOCK_COOLDOWN_TICKS;
+                self.sendSystemMessage(Component.translatable("message.aimlock.released"));
+                return;
+            }
+        }
+
         steerToward(self, target, config.pullFactor());
+
+        lastYaw = self.getYRot();
+        lastPitch = self.getXRot();
+        haveBaseline = true;
     }
 
     private static void steerToward(LocalPlayer self, Player target, float factor) {
