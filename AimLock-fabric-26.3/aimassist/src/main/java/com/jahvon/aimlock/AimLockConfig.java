@@ -47,8 +47,17 @@ public final class AimLockConfig {
     /** Length of the big red arrow in pixels. */
     public int arrowSize = 70;
 
-    /** Auto Water on/off (the H key and Mod Menu). */
-    public boolean waterEnabled = true;
+    /** Ore tracer on/off (the K key and Mod Menu). */
+    public boolean oreEnabled = false;
+
+    /** Which ore the tracer looks for: 0 diamond, 1 ancient debris, 2 emerald, 3 gold, 4 iron. */
+    public int oreType = 0;
+
+    /** How far the tracer scans around you, in chunks (16 blocks each). */
+    public int oreRangeChunks = 5;
+
+    /** Auto Water on/off (the H key and Mod Menu). New configs start with it off. */
+    public boolean waterEnabled = false;
 
     /** Put water on cobwebs you are stuck in. */
     public boolean waterWebs = true;
@@ -62,7 +71,7 @@ public final class AimLockConfig {
     /** How fast the view turns during Auto Water, 10 (slow and smooth) to 100 (instant). */
     public int waterTurnSpeed = 40;
 
-    /** Pick the water back up with the bucket once the web is gone / the fire is out. */
+    /** After the web is gone / the fire is out, turn your view to the water so you can pick it up. */
     public boolean waterPickup = true;
 
     public static AimLockConfig get() {
@@ -88,6 +97,8 @@ public final class AimLockConfig {
         instance.arrowSize = Math.max(30, Math.min(150, instance.arrowSize));
         instance.waterDelayTicks = Math.max(0, Math.min(20, instance.waterDelayTicks));
         instance.waterTurnSpeed = Math.max(10, Math.min(100, instance.waterTurnSpeed));
+        instance.oreType = Math.max(0, Math.min(OreTracer.TYPE_COUNT - 1, instance.oreType));
+        instance.oreRangeChunks = Math.max(2, Math.min(8, instance.oreRangeChunks));
         if (instance.releaseDistance < 4.0) {
             instance.releaseDistance = 4.0;
         }

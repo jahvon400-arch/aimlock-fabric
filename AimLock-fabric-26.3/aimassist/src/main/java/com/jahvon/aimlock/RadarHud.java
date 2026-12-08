@@ -251,7 +251,7 @@ public final class RadarHud {
     }
 
     /** Draws a thick line out of small squares, so no rotation or matrix API is needed. */
-    private static void thickLine(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1,
+    static void thickLine(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1,
                                   int thickness, int color) {
         double length = Math.hypot(x1 - x0, y1 - y0);
         int steps = Math.max(1, (int) Math.ceil(length));

@@ -27,25 +27,26 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Auto Water.
+ * Auto Water (assist mode: YOU do the clicks).
  *
- * When you are stuck in a cobweb or on fire (and have a water bucket), it runs a short sequence
- * that you can watch:
+ * When you are stuck in a cobweb or on fire (and have a water bucket), it sets everything up:
  *
- *   1. hold the water bucket
- *   2. turn smoothly toward the spot (Aim Lock is paused the whole time)
- *   3. place the water
- *   4. wait for the web to wash away / the fire to go out
- *   5. turn to the water and pick it back up
- *   6. turn back to where you were looking and put your hotbar slot back
+ *   1. pulls out the water bucket
+ *   2. smoothly turns your view to the right spot (Aim Lock is paused) and holds it there
+ *   3. YOU right-click to place the water
+ *   4. it waits for the web to wash away / the fire to go out
+ *   5. it turns your view to the water and holds it there
+ *   6. YOU right-click to pick the water back up
+ *   7. it turns your view back to where you were looking and puts your hotbar slot back
  *
- * The reaction time (how long the problem has to last before it reacts) and the turn speed are set
- * in Mod Menu. H (rebindable) turns the feature on or off.
+ * It never clicks for you. Scroll to another hotbar slot, or press H, to cancel at any time.
+ * If you do not click within a few seconds it gives up and gives you your view back.
  */
 public final class AutoWater {
     private static final double REACH = 4.5;
-    private static final int COOLDOWN_AFTER_DONE = 20; // ticks (1 second)
-    private static final int COOLDOWN_AFTER_FAIL = 5;  // ticks
+    private static final int COOLDOWN_AFTER_DONE = 20;   // ticks (1 second)
+    private static final int COOLDOWN_AFTER_FAIL = 5;    // ticks
+    private static final int COOLDOWN_AFTER_CANCEL = 40; // ticks (2 seconds)
     private static final int INVALID = Integer.MAX_VALUE;
 
     /** A turn counts as finished when the view is within this many degrees of the target. */
@@ -53,10 +54,14 @@ public final class AutoWater {
     /** Smallest turn per tick, so a turn never drags on forever. */
     private static final double MIN_TURN_STEP = 2.0;
     private static final int MAX_TURN_TICKS = 40;
+
     private static final int MIN_WAIT_TICKS = 6;
     private static final int MAX_WAIT_TICKS = 40;
+    /** How long it waits for your click before giving up (ticks). */
+    private static final int PLACE_CLICK_TICKS = 100;
+    private static final int PICKUP_CLICK_TICKS = 100;
 
-    private enum Phase { IDLE, TURN_TO_PLACE, WAIT_FOR_WATER, TURN_TO_PICKUP, TURN_BACK }
+    private enum Phase { IDLE, AIM_PLACE, WAIT_FOR_WATER, AIM_PICKUP, TURN_BACK }
 
     /** Where to look, and which block the water will end up in if you click there. */
     private record Plan(Vec3 direction, BlockPos place) {
@@ -123,7 +128,6 @@ public final class AutoWater {
         boolean unavailable = !config.waterEnabled
                 || self == null
                 || client.level == null
-                || client.gameMode == null
                 || client.gui.screen() != null
                 || !self.isAlive()
                 || self.isSpectator()
@@ -180,21 +184,21 @@ public final class AutoWater {
             return;
         }
 
-        // Start the sequence: remember where we were looking and what we were holding.
+        // Start: remember where we were looking and what we were holding, then pull out the bucket.
         fireMode = needFire;
         hand = useHand;
         bucketSlot = slot;
         previousSlot = inventory.getSelectedSlot();
         switchedSlot = false;
         if (hand == InteractionHand.MAIN_HAND && slot != previousSlot) {
-            inventory.setSelectedSlot(slot); // now you are visibly holding the bucket
+            inventory.setSelectedSlot(slot);
             switchedSlot = true;
         }
         startYaw = self.getYRot();
         startPitch = self.getXRot();
         plan = first;
         waterCell = first.place();
-        phase = Phase.TURN_TO_PLACE;
+        phase = Phase.AIM_PLACE;
         phaseTicks = 0;
     }
 
@@ -203,26 +207,50 @@ public final class AutoWater {
     private static void advance(Minecraft client, LocalPlayer self, AimLockConfig config) {
         phaseTicks++;
 
-        // Keep the bucket in your hand even if you scroll the hotbar during the sequence.
-        if (hand == InteractionHand.MAIN_HAND) {
-            Inventory inventory = self.getInventory();
-            if (inventory.getSelectedSlot() != bucketSlot) {
-                inventory.setSelectedSlot(bucketSlot);
-                switchedSlot = true;
-            }
+        // If you pick a different hotbar slot yourself, that means "stop": hand control straight back.
+        if (hand == InteractionHand.MAIN_HAND && self.getInventory().getSelectedSlot() != bucketSlot) {
+            switchedSlot = false; // do not override the slot you just chose
+            phase = Phase.IDLE;
+            phaseTicks = 0;
+            cooldown = COOLDOWN_AFTER_CANCEL;
+            waited = 0;
+            return;
         }
 
         switch (phase) {
-            case TURN_TO_PLACE -> turnToPlace(client, self, config);
+            case AIM_PLACE -> aimForPlace(client, self, config);
             case WAIT_FOR_WATER -> waitForWater(client, self, config);
-            case TURN_TO_PICKUP -> turnToPickup(client, self, config);
+            case AIM_PICKUP -> aimForPickup(client, self, config);
             case TURN_BACK -> turnBack(self, config);
             default -> {
             }
         }
     }
 
-    private static void turnToPlace(Minecraft client, LocalPlayer self, AimLockConfig config) {
+    /** Hold the view on the water spot until YOU place the water. */
+    private static void aimForPlace(Minecraft client, LocalPlayer self, AimLockConfig config) {
+        // Did you place the water? (Check before re-planning, because the plan changes once water is there.)
+        if (client.level.getFluidState(waterCell).isSource()) {
+            phase = Phase.WAIT_FOR_WATER;
+            phaseTicks = 0;
+            return;
+        }
+        if (self.getItemInHand(hand).is(Items.BUCKET)) {
+            // The bucket just emptied, so water went somewhere very close to the plan.
+            BlockPos found = findNearbySource(client, waterCell);
+            if (found != null) {
+                waterCell = found;
+                phase = Phase.WAIT_FOR_WATER;
+                phaseTicks = 0;
+                return;
+            }
+        }
+
+        if (phaseTicks > PLACE_CLICK_TICKS) {
+            beginTurnBack(); // you did not click, give the view back
+            return;
+        }
+
         List<BlockPos> webs = (!fireMode && config.waterWebs) ? findWebCells(client, self) : List.of();
         boolean stillFire = fireMode && self.isOnFire() && !self.isInWater();
         boolean stillWeb = !fireMode && !webs.isEmpty();
@@ -240,30 +268,26 @@ public final class AutoWater {
         plan = better;
         waterCell = better.place();
 
-        boolean arrived = turnToward(self, yawOf(plan.direction()), pitchOf(plan.direction()), config.waterTurnSpeed);
-        if (arrived || phaseTicks > MAX_TURN_TICKS) {
-            if (!self.getItemInHand(hand).is(Items.WATER_BUCKET)) {
-                abort(self);
-                return;
-            }
-            self.setYRot(yawOf(plan.direction()));
-            self.setXRot(pitchOf(plan.direction()));
-            client.gameMode.useItem(self, hand); // pour the water
-            phase = Phase.WAIT_FOR_WATER;
-            phaseTicks = 0;
+        float targetYaw = yawOf(plan.direction());
+        float targetPitch = pitchOf(plan.direction());
+        if (turnToward(self, targetYaw, targetPitch, config.waterTurnSpeed)) {
+            // Lined up: hold the view exactly on target so your click lands in the right place.
+            self.setYRot(targetYaw);
+            self.setXRot(targetPitch);
         }
     }
 
+    /** After the water is down: wait for the web to wash away / the fire to go out. */
     private static void waitForWater(Minecraft client, LocalPlayer self, AimLockConfig config) {
         boolean cleared = fireMode ? !self.isOnFire() : findWebCells(client, self).isEmpty();
         if ((cleared && phaseTicks >= MIN_WAIT_TICKS) || phaseTicks >= MAX_WAIT_TICKS) {
-            // Only pick up if we have an empty bucket (in creative the bucket stays full) and the
+            // Only line up the pick-up if the bucket is empty (in creative it stays full) and the
             // water source we placed is still there.
             if (config.waterPickup
                     && self.getItemInHand(hand).is(Items.BUCKET)
                     && client.level.getFluidState(waterCell).isSource()
                     && findPickupDirection(client, self, waterCell) != null) {
-                phase = Phase.TURN_TO_PICKUP;
+                phase = Phase.AIM_PICKUP;
                 phaseTicks = 0;
                 return;
             }
@@ -271,9 +295,14 @@ public final class AutoWater {
         }
     }
 
-    private static void turnToPickup(Minecraft client, LocalPlayer self, AimLockConfig config) {
+    /** Hold the view on the water until YOU pick it up. */
+    private static void aimForPickup(Minecraft client, LocalPlayer self, AimLockConfig config) {
         if (!client.level.getFluidState(waterCell).isSource()) {
-            beginTurnBack(); // the water is already gone
+            beginTurnBack(); // the water is gone, so it was picked up
+            return;
+        }
+        if (phaseTicks > PICKUP_CLICK_TICKS) {
+            beginTurnBack(); // you did not click, leave the water and give the view back
             return;
         }
         Vec3 direction = findPickupDirection(client, self, waterCell);
@@ -282,14 +311,11 @@ public final class AutoWater {
             return;
         }
 
-        boolean arrived = turnToward(self, yawOf(direction), pitchOf(direction), config.waterTurnSpeed);
-        if (arrived || phaseTicks > MAX_TURN_TICKS) {
-            if (self.getItemInHand(hand).is(Items.BUCKET)) {
-                self.setYRot(yawOf(direction));
-                self.setXRot(pitchOf(direction));
-                client.gameMode.useItem(self, hand); // scoop the water back up
-            }
-            beginTurnBack();
+        float targetYaw = yawOf(direction);
+        float targetPitch = pitchOf(direction);
+        if (turnToward(self, targetYaw, targetPitch, config.waterTurnSpeed)) {
+            self.setYRot(targetYaw);
+            self.setXRot(targetPitch);
         }
     }
 
@@ -402,6 +428,27 @@ public final class AutoWater {
             }
         }
         return webs;
+    }
+
+    /** The water source closest to the given cell (within 2 blocks), or null. */
+    private static BlockPos findNearbySource(Minecraft client, BlockPos around) {
+        BlockPos best = null;
+        int bestDistance = Integer.MAX_VALUE;
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dy = -2; dy <= 2; dy++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    BlockPos pos = around.offset(dx, dy, dz);
+                    if (client.level.getFluidState(pos).isSource()) {
+                        int distance = dx * dx + dy * dy + dz * dz;
+                        if (distance < bestDistance) {
+                            bestDistance = distance;
+                            best = pos;
+                        }
+                    }
+                }
+            }
+        }
+        return best;
     }
 
     /**
@@ -535,7 +582,7 @@ public final class AutoWater {
     }
 
     /**
-     * Where to look to scoop the water source in the given cell back up with an empty bucket.
+     * Where to look so that an empty bucket click scoops up the water source in the given cell.
      * Returns null if no click from here would hit it.
      */
     private static Vec3 findPickupDirection(Minecraft client, LocalPlayer self, BlockPos cell) {

@@ -62,6 +62,26 @@ public class AimLockConfigScreen extends Screen {
                 () -> AimLockConfig.get().enabled,
                 () -> AimLockConfig.get().enabled = !AimLockConfig.get().enabled);
 
+        // Ore tracer lives under the aim assist rows in this column.
+        addToggle(x, rowY(3), "screen.aimlock.ore_on", "screen.aimlock.ore_off",
+                () -> AimLockConfig.get().oreEnabled,
+                () -> AimLockConfig.get().oreEnabled = !AimLockConfig.get().oreEnabled);
+
+        this.addRenderableWidget(Button.builder(
+                Component.translatable("screen.aimlock.ore_type", OreTracer.typeName(config.oreType)),
+                button -> {
+                    AimLockConfig c = AimLockConfig.get();
+                    c.oreType = (c.oreType + 1) % OreTracer.TYPE_COUNT;
+                    OreTracer.onTypeChanged();
+                    button.setMessage(Component.translatable("screen.aimlock.ore_type", OreTracer.typeName(c.oreType)));
+                }).bounds(x, rowY(4), COLUMN_WIDTH, 20).build());
+
+        this.addRenderableWidget(new IntSlider(x, rowY(5), COLUMN_WIDTH, 20,
+                2, 8, config.oreRangeChunks,
+                "screen.aimlock.ore_range",
+                value -> value + " chunks",
+                value -> AimLockConfig.get().oreRangeChunks = value));
+
         // ---- Column 1: radar ----
         x = columnX(1);
         addToggle(x, rowY(0), "screen.aimlock.radar_on", "screen.aimlock.radar_off",
